@@ -1,6 +1,8 @@
 # Autonomous Web3 Quest & Airdrop Agent
 
-An autonomous, zero-capital crypto airdrop discovery and task-execution pipeline powered by **Hermes Agent** and deterministic **Python** workers.
+An autonomous, zero-capital crypto airdrop discovery and task-execution pipeline powered by **Hermes Agent** and deterministic **Python** workers. Designed for continuous background operation with zero manual overhead.
+
+---
 
 ## System Architecture
 
