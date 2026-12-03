@@ -1,11 +1,23 @@
-```mermaid
-flowchart TD
-    A[Airdrop & Testnet Aggregators] -->|Poll & Scrape| B[src/discover.py]
-    B -->|Deduplicate & Store| C[(data/airdrops.db)]
-    D[Hermes 4-Hour Cron] -->|Triggers Skill| E[.hermes/skills/airdrop-hunter]
-    E -->|1. Sync Schema| F[src/db.py]
-    E -->|2. Run Discovery| B
-    E -->|3. Execute Check-Ins| G[src/task_runner.py]
-    C <-->|Read Active / Log Points| G
-    H[Isolated Burner Wallet<br>data/.env] -.->|EVM Signing| G
-    E -->|Summary or SILENT| I[Telegram Bot Gateway]
+# Autonomous Web3 Quest & Airdrop Agent
+
+An autonomous, zero-capital crypto airdrop discovery and task-execution pipeline powered by **Hermes Agent** and deterministic **Python** workers.
+
+## System Architecture
+
+```text
+[ Airdrop Aggregators ] 
+         │
+         ▼ (Poll & Scrape)
+  src/discover.py 
+         │
+         ▼ (Deduplicate & Store)
+   data/airdrops.db ◄────────┐
+         │                   │
+         │ (Triggered 4h)    │ (Read/Update Status)
+         ▼                   │
+ .hermes/skills/airdrop-hunter ──┘
+         │
+         ├─► src/db.py (Sync Schema)
+         ├─► src/task_runner.py ──► [ EVM Burner Wallet (`data/.env`) ]
+         │
+         └─► [ Telegram Bot Gateway (Silent Alert) ]
