@@ -1,4 +1,4 @@
-#python
+import os
 import sqlite3
 import pytest
 from eth_account import Account
@@ -10,10 +10,17 @@ def init_test_db(db_path):
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS campaigns (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL,
+            title TEXT UNIQUE NOT NULL,
             url TEXT NOT NULL,
+            source TEXT DEFAULT 'manual',
+            category TEXT DEFAULT 'discovery',
+            tier TEXT DEFAULT 'testnet',
+            wallet_address TEXT,
             status TEXT DEFAULT 'new',
-            points INTEGER DEFAULT 0,
+            points_earned REAL DEFAULT 0.0,
+            contract_address TEXT,
+            calldata TEXT DEFAULT '0x',
+            network TEXT DEFAULT 'sepolia',
             discovered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -22,23 +29,43 @@ def init_test_db(db_path):
 
 
 def test_campaign_deduplication(tmp_path):
-    """Ensure duplicate campaign names are ignored cleanly without raising errors."""
+    """Ensure duplicate campaign titles are ignored cleanly without raising errors."""
     db_file = tmp_path / "test_airdrops.db"
     conn = init_test_db(db_file)
     cursor = conn.cursor()
 
     cursor.execute(
-        "INSERT OR IGNORE INTO campaigns (name, url, status) VALUES (?, ?, ?)",
-        ("Testnet Alpha", "https://example.com/alpha", "new"),
+        "INSERT OR IGNORE INTO campaigns (title, url, tier, network, status) VALUES (?, ?, ?, ?, ?)",
+        ("Testnet Alpha", "https://example.com/alpha", "testnet", "sepolia", "new"),
     )
     cursor.execute(
-        "INSERT OR IGNORE INTO campaigns (name, url, status) VALUES (?, ?, ?)",
-        ("Testnet Alpha", "https://example.com/alpha", "new"),
+        "INSERT OR IGNORE INTO campaigns (title, url, tier, network, status) VALUES (?, ?, ?, ?, ?)",
+        ("Testnet Alpha", "https://example.com/alpha", "testnet", "sepolia", "new"),
     )
     conn.commit()
 
     count = cursor.execute("SELECT COUNT(*) FROM campaigns").fetchone()[0]
     assert count == 1
+    conn.close()
+
+
+def test_hybrid_tier_assignment(tmp_path):
+    """Verify hybrid tier and network configurations are stored correctly."""
+    db_file = tmp_path / "test_airdrops.db"
+    conn = init_test_db(db_file)
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """INSERT INTO campaigns (title, url, tier, network, status) 
+           VALUES (?, ?, ?, ?, ?)""",
+        ("Base Mainnet Quest", "https://base.org", "mainnet_l2", "base", "new")
+    )
+    conn.commit()
+
+    row = cursor.execute(
+        "SELECT tier, network FROM campaigns WHERE title = ?", ("Base Mainnet Quest",)
+    ).fetchone()
+    assert row == ("mainnet_l2", "base")
     conn.close()
 
 
@@ -49,21 +76,21 @@ def test_task_runner_points_increment(tmp_path):
     cursor = conn.cursor()
 
     cursor.execute(
-        "INSERT INTO campaigns (name, url, status, points) VALUES (?, ?, ?, ?)",
-        ("Zero-Gas Quest", "https://example.com/quest", "new", 0),
+        "INSERT INTO campaigns (title, url, status, points_earned) VALUES (?, ?, ?, ?)",
+        ("Zero-Gas Quest", "https://example.com/quest", "new", 0.0),
     )
     conn.commit()
 
     cursor.execute(
-        "UPDATE campaigns SET points = points + 10, status = 'active' WHERE name = ?",
+        "UPDATE campaigns SET points_earned = points_earned + 10, status = 'active' WHERE title = ?",
         ("Zero-Gas Quest",),
     )
     conn.commit()
 
     row = cursor.execute(
-        "SELECT status, points FROM campaigns WHERE name = ?", ("Zero-Gas Quest",)
+        "SELECT status, points_earned FROM campaigns WHERE title = ?", ("Zero-Gas Quest",)
     ).fetchone()
-    assert row == ("active", 10)
+    assert row == ("active", 10.0)
     conn.close()
 
 

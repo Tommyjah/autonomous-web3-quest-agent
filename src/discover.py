@@ -15,13 +15,13 @@ def scrape_airdrops():
     }
     new_items = []
 
-    # Streamlined sources excluding 403-blocked endpoints
     sources = [
         {
             "name": "Airdrops.io",
             "url": "https://airdrops.io/testnet/",
-            "article_selector": "article.airdrop-item, .inside-article",
-            "title_selector": "h2 a, h3 a"
+            # Expanded fallback selectors to handle layout changes
+            "article_selector": "article, .inside-article, .airdrop-item, div.masonry-item",
+            "title_selector": "h2 a, h3 a, h4 a, .title a"
         },
         {
             "name": "DeFiLlama",
@@ -53,7 +53,7 @@ def scrape_airdrops():
                     continue
                 
                 title = title_el.get_text(strip=True)
-                if len(title) < 3:
+                if len(title) < 3 or "advertisement" in title.lower():
                     continue
 
                 url = title_el.get("href", "")
@@ -63,27 +63,31 @@ def scrape_airdrops():
                 elif not url:
                     url = source['url']
 
+                # Classify tier based on source or title keywords
+                tier = "mainnet_l2" if "mainnet" in title.lower() or "layer 2" in title.lower() else "testnet"
+                network = "base" if tier == "mainnet_l2" else "sepolia"
+
                 cur = conn.cursor()
                 cur.execute("SELECT id FROM campaigns WHERE title = ?", (title,))
                 if not cur.fetchone():
                     cur.execute("""
                         INSERT INTO campaigns 
-                        (title, url, source, category, status, points_earned, contract_address, calldata, network, discovered_at) 
-                        VALUES (?, ?, ?, ?, 'new', 0.0, ?, ?, ?, ?)
+                        (title, url, source, category, tier, status, points_earned, contract_address, calldata, network, discovered_at) 
+                        VALUES (?, ?, ?, ?, ?, 'new', 0.0, ?, ?, ?, ?)
                     """, (
                         title,
                         url,
                         source['name'],
                         "discovery",
+                        tier,
                         None,
                         "0x",
-                        "sepolia",
+                        network,
                         datetime.now(timezone.utc).isoformat()
                     ))
                     new_items.append((title, url))
             
             conn.commit()
-            # Polite anti-rate-limit jitter between domains
             delay = random.uniform(2.0, 4.0)
             time.sleep(delay)
 
