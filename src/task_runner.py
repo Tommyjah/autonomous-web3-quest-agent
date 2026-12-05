@@ -21,6 +21,18 @@ RPC_CONFIG = {
         "url": os.getenv("SEPOLIA_RPC_URL", "https://rpc.sepolia.org"),
         "is_mainnet": False
     },
+    "giwa_sepolia": {
+        "url": os.getenv("GIWA_RPC_URL", "https://sepolia-rpc.giwa.io"),
+        "is_mainnet": False
+    },
+    "arc_testnet": {
+        "url": os.getenv("ARC_RPC_URL", "https://rpc.testnet.arc.io"), # Updated to official Arc testnet RPC
+        "is_mainnet": False
+    },
+    "canopy_testnet": {
+        "url": os.getenv("CANOPY_RPC_URL", "https://rpc.testnet.canopy.network"),
+        "is_mainnet": False
+    },
     "base_sepolia": {
         "url": os.getenv("BASE_SEPOLIA_RPC_URL", "https://sepolia.base.org"),
         "is_mainnet": False
@@ -28,7 +40,7 @@ RPC_CONFIG = {
     "base": {
         "url": os.getenv("BASE_RPC_URL", "https://mainnet.base.org"),
         "is_mainnet": True,
-        "gas_ceiling_gwei": 0.1  # Strict safety ceiling for real L2 gas
+        "gas_ceiling_gwei": 0.1
     },
     "arbitrum": {
         "url": os.getenv("ARB_RPC_URL", "https://arb1.arbitrum.io/rpc"),
@@ -108,21 +120,33 @@ def run_tasks():
             action_label = f"Contract call ({to_address})" if contract_address else "0-ETH self-ping"
 
             nonce = w3.eth.get_transaction_count(global_account.address, "pending")
-            latest_block = w3.eth.get_block("latest")
-            base_fee = latest_block.get("baseFeePerGas", w3.to_wei(1, "gwei"))
-            max_priority_fee = w3.to_wei(1.5, "gwei")
-            max_fee = (base_fee * 2) + max_priority_fee
-
+            
+            # Construct transaction with EIP-1559 support and fallback handling
             tx = {
                 "chainId": w3.eth.chain_id,
                 "nonce": nonce,
                 "to": to_address,
                 "value": 0,
                 "data": tx_data,
-                "maxFeePerGas": max_fee,
-                "maxPriorityFeePerGas": max_priority_fee,
-                "type": 2,
             }
+
+            try:
+                latest_block = w3.eth.get_block("latest")
+                base_fee = latest_block.get("baseFeePerGas", None)
+                
+                if base_fee is not None:
+                    max_priority_fee = w3.to_wei(1.5, "gwei")
+                    max_fee = (base_fee * 2) + max_priority_fee
+                    tx["maxFeePerGas"] = max_fee
+                    tx["maxPriorityFeePerGas"] = max_priority_fee
+                    tx["type"] = 2
+                else:
+                    # Fallback to legacy gas pricing if baseFee is unavailable on custom RPCs
+                    tx["gasPrice"] = w3.eth.gas_price
+                    tx["type"] = 0
+            except Exception:
+                tx["gasPrice"] = w3.eth.gas_price
+                tx["type"] = 0
 
             try:
                 est_gas = w3.eth.estimate_gas({**tx, "from": global_account.address})
