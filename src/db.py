@@ -15,6 +15,9 @@ def init_db():
             category TEXT,
             status TEXT DEFAULT 'new',
             points_earned REAL DEFAULT 0,
+            contract_address TEXT,
+            calldata TEXT DEFAULT '0x',
+            network TEXT DEFAULT 'sepolia',
             discovered_at TEXT
         )
     """)
@@ -23,4 +26,4 @@ def init_db():
 
 if __name__ == "__main__":
     init_db()
-    print("Database initialized successfully.")
+    print("Database initialized successfully with on-chain execution fields.")
